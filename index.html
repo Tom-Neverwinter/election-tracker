@@ -16,7 +16,7 @@
   .bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:14px 0; }
   .tabs button, .modes button { font:inherit; padding:6px 14px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
   .tabs button:first-child, .modes button:first-child { border-radius:6px 0 0 6px; } .tabs button:last-child, .modes button:last-child { border-radius:0 6px 6px 0; }
-  .tabs { display:flex; } .tabs button { white-space:nowrap; }
+  .tabs { display:flex; flex-wrap:wrap; } /* wrap on phones instead of overflowing the screen (#10) */ .tabs button { white-space:nowrap; }
   details summary { cursor:pointer; color:var(--mute); font-size:13px; }
   .tabs button[aria-pressed=true], .modes button[aria-pressed=true] { background:var(--ink); color:var(--bg); }
   .pill { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font-size:13px; }

@@ -93,6 +93,9 @@
 <script src="past/house.js"></script>
 <script src="past/control.js"></script>
 <script src="results-data.js"></script>
+<script src="county-results-data.js"></script>
+<script src="county-demo-data.js"></script>
+<script src="exit-poll-data.js"></script>
 <script src="districts.js"></script>
 <script src="measures.js"></script>
 <script src="measures-results-data.js"></script>
@@ -313,6 +316,8 @@ function renderResults() {
       <div class="sub">Updated ${new Date(R.updated).toLocaleString()} · ${rows.length} races · ${rows.filter(r => r.called).length} called${R.failed?.length ? ` · couldn't load ${R.failed.length} states` : ''}</div>
       <div style="margin:8px 0">${rkind === 'O' ? 'Called so far:' : 'Seats so far (not up + called):'} ${tag('D')} ${base.D + k('D')} – ${tag('R')} ${base.R + k('R')}${k('O') ? ` – other ${k('O')}` : ''} · leading: ${tag('D')} ${l('D')} – ${tag('R')} ${l('R')}</div>
       <p class="sub">Click a state for vote counts. Results from NBC News / Associated Press.</p>`; }
+  const cr = mine && mine.map(r => CR[r.id] && { r, x: CR[r.id] }).find(Boolean); // ponytail: a state with two Senate races (a special) shows the first one's counties
+  if (cr) { el.insertAdjacentHTML('beforeend', countyMap(cr)); return countyResults(cr); }
   head([['label', 'Race'], ['in', '% in'], ['lead', 'Leader'], ['margin', 'Margin'], ['status', 'Status'], [null, 'Forecast']], 'Closest races first. Margin = leader minus runner-up, in points.');
   const rowsT = rows.map(r => ({ ...r, label: rLabel(r), in: r.pctIn ?? 0, lead: rLead(r)?.name ?? '', margin: r.cands.length > 1 ? r.cands[0].pct - r.cands[1].pct : 100, status: r.called ? 'Called' : rLead(r) ? 'Counting' : 'No votes', fc: forecastFor(r) }));
   const tb = document.getElementById('rows');
@@ -320,6 +325,49 @@ function renderResults() {
     <td>${Math.round(r.in)}%</td><td>${esc(r.lead) || '—'}${r.lead ? ` <span class="sub">${esc(rParty(rLead(r).party))}</span>` : ''}</td><td>${r.lead ? r.margin.toFixed(1) : '—'}</td><td>${r.called ? `<b>${esc(r.status)}</b>` : r.status}</td><td>${r.fc ? cat(r.fc.score)[1] : '—'}</td></tr>`).join('');
   tb.querySelectorAll('tr').forEach(tr => tr.onclick = () => { sel = tr.dataset.s; render(); scrollTo({ top: 0, behavior: 'smooth' }); });
   document.getElementById('srcs').innerHTML = 'Sources: <a href="https://www.nbcnews.com/politics/2026-elections">NBC News</a> election results (vote data from the Associated Press), pulled by results.js.';
+}
+
+// ---- Results tab, one state's counties: votes from NBC/AP (county-results-data.js, written by results.js) and who lives there (county-demo-data.js, Census ACS) ----
+const CR = window.COUNTY_RESULTS?.races ?? {}, CD_ = window.COUNTY_DEMO ?? {};
+const DEMO_COLS = [['pop', 'Population', fmt], ['turnout', 'Votes ÷ citizens 18+', v => pct(v)], ['white', 'White', v => v + '%'], ['black', 'Black', v => v + '%'], ['hisp', 'Hispanic', v => v + '%'], ['asian', 'Asian', v => v + '%'], ['age', 'Median age', v => v], ['ba', "Bachelor's+", v => v + '%'], ['inc', 'Median household income', v => '$' + fmt(v)]];
+const unitOf = x => { const k = Object.keys(x.u); return k.every(k => /^\d{5}$/.test(k)) ? 'county' : k.every(k => /^\d+$/.test(k)) ? 'district' : 'town'; };
+function countyRows({ r, x }) { // one row per county: top-two candidates' shares, margin and the Census profile
+  const dm = CD_[r.state] ?? {};
+  return Object.entries(x.u).map(([k, [name, pin, total, ...v]]) => { const d = dm[k] ?? [], p = i => total ? v[i] / total * 100 : null, lead = v.indexOf(Math.max(...v));
+    return { key: k, name, in: pin, votes: total, a: p(0), b: p(1), margin: total ? p(0) - p(1) : null, lead: total ? lead : null, leadM: total ? (v[lead] - Math.max(...v.filter((_, i) => i !== lead), 0)) / total * 100 : null,
+      pop: d[0] ?? null, turnout: d[1] ? total / d[1] : null, white: d[2] ?? null, black: d[3] ?? null, hisp: d[4] ?? null, asian: d[5] ?? null, age: d[6] ?? null, ba: d[7] ?? null, inc: d[8] ?? null }; });
+}
+const cFill = (cr, row) => { if (row.lead == null) return 'var(--none)'; const s = rParty(cr.x.c[row.lead]?.[1]) ?? 'O'; // leader's party, deeper the bigger the lead
+  return d3.interpolateRgb('#f4f4f4', R_COLORS['called' + s])(Math.min(1, 0.25 + row.leadM / 40)); };
+function countyResults(cr) {
+  const { r, x } = cr, unit = unitOf(x), U = unit[0].toUpperCase() + unit.slice(1), [c0, c1] = x.c, rows = countyRows(cr);
+  const sum = d3.sum(rows, d => d.votes), off = r.votes && Math.abs(sum - r.votes) / r.votes > 0.005;
+  head([['name', U], ['in', '% in'], ['votes', 'Votes'], ['a', esc(c0[0].split(' ').pop()) + ' ' + (rParty(c0[1]) ?? '')], ...(c1 ? [['b', esc(c1[0].split(' ').pop()) + ' ' + (rParty(c1[1]) ?? '')], ['margin', 'Margin']] : []), ...DEMO_COLS.map(([k, l]) => [k, l])],
+    `${r.state} ${RKIND[r.office][1]} by ${unit}: ${rows.length} ${unit === 'county' ? 'counties' : unit + 's'}. Margin = ${c0[0]} minus ${c1?.[0] ?? '—'}, in points. Right-hand columns describe everyone who lives there (Census estimates, 2020–2024), not just voters.`
+    + (off ? ` Note: the ${unit} figures add up to ${fmt(sum)} votes, not the ${fmt(r.votes)} statewide; NBC's ${unit} data is incomplete here.` : '') + (r.state === 'Vermont' ? ' Barre, Newport, Rutland and St. Albans are each a city and a town; NBC lists one of each without saying which, so they have no Census data.' : ''));
+  const tb = document.getElementById('rows'), f1 = v => v == null ? '—' : v.toFixed(1);
+  tb.innerHTML = sorted(rows, d => sortKey === 'abs' ? -d.votes : d[sortKey] ?? -Infinity).map(d => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${cFill(cr, d)}"></span> <b>${esc(d.name)}</b></td>
+    <td>${d.in == null ? '—' : Math.round(d.in) + '%'}</td><td>${fmt(d.votes)}</td><td>${f1(d.a)}%</td>${c1 ? `<td>${f1(d.b)}%</td><td>${d.margin == null ? '—' : (d.margin > 0 ? '+' : '') + f1(d.margin)}</td>` : ''}
+    ${DEMO_COLS.map(([k, , show]) => `<td>${d[k] == null ? '<span class="sub">—</span>' : show(d[k])}</td>`).join('')}</tr>`).join('');
+  document.getElementById('srcs').innerHTML = `Sources: <a href="https://www.nbcnews.com/politics/2026-elections/${r.state.toLowerCase().replace(/ /g, '-')}-results">NBC News</a> ${unit} results (Associated Press; unofficial until ${esc(r.state)} certifies). Population, citizens 18+, race, age, education and income: Census Bureau American Community Survey 2020–2024 (5-year estimates), built by county-demo.js.`;
+  drawCountyMap(cr, rows);
+}
+function countyMap({ r, x }) {
+  const unit = unitOf(x);
+  return `<div style="margin-top:12px"><b>By ${unit}</b> <span class="sub">${RKIND[r.office][1]} · color = who leads, deeper = bigger lead</span>
+    ${unit === 'county' ? '<svg id="cmap" viewBox="0 0 400 260" style="width:100%;height:auto;margin-top:6px"></svg>' : `<div class="sub">NBC reports ${esc(r.state)} by ${unit} and publishes no ${unit} map; the ${unit}s are in the table below.</div>`}</div>`;
+}
+let countiesGeo; // us-atlas counties, fetched the first time a state's counties are opened
+async function drawCountyMap(cr, rows) {
+  if (unitOf(cr.x) !== 'county' || !document.getElementById('cmap')) return;
+  countiesGeo ??= fetch('https://cdn.jsdelivr.net/npm/us-atlas@3.0.1/counties-albers-10m.json').then(res => res.json()).then(us => topojson.feature(us, us.objects.counties).features);
+  const fs = (await countiesGeo).filter(f => f.id?.slice(0, 2) === Object.keys(cr.x.u)[0].slice(0, 2)), by = new Map(rows.map(d => [d.key, d]));
+  const svg = d3.select('#cmap'); if (svg.empty() || !fs.length) return; // the user moved on while the map loaded
+  const path = d3.geoPath(d3.geoIdentity().fitSize([400, 260], { type: 'FeatureCollection', features: fs }));
+  svg.selectAll('path').data(fs).join(e => e.append('path').call(p => p.append('title')))
+    .attr('d', path).attr('fill', f => by.has(f.id) ? cFill(cr, by.get(f.id)) : 'var(--none)').attr('stroke', 'var(--card)').attr('stroke-width', 0.5)
+    .select('title').text(f => { const d = by.get(f.id); if (!d) return 'No results for this county';
+      return `${d.name}: ${cr.x.c.slice(0, 2).map((c, i) => `${c[0]} ${(i ? d.b : d.a)?.toFixed(1)}%`).join(' · ')} · ${fmt(d.votes)} votes${d.pop ? ` · pop. ${fmt(d.pop)}` : ''}`; });
 }
 
 // ---- Results tab, Certification view: each state's deadline to make the Nov 3 results official (certification.js) ----
@@ -399,7 +447,31 @@ function cpsTable(st) {
     <div class="sub" style="margin-top:4px">* Midterms, the closest comparison to 2026. From the Census Bureau's survey after each election: self-reported, so it runs a few points above actual turnout. Faded = margin of error over ±8 points (hover for it); — = too few people surveyed.</div></div>`;
 }
 const eTurn = st => counted(st) && POP[st] ? counted(st) / POP[st][1] : null; // 2026 votes counted ÷ citizens 18+ (same as the Early vote tab)
+// ---- Who voted, national exit poll (exit-poll-data.js, built by exitpoll.js): how each group voted for the U.S. House, and its share of all voters ----
+const EP = window.EXIT_POLL;
+let demoView = 'state', epGroup = 0;
 function renderDemo() {
+  renderDemoState(); // map and county table stay on the selected state either way
+  const el = document.getElementById('detail');
+  if (demoView === 'exit' && EP) el.innerHTML = exitPollHtml();
+  if (EP) el.insertAdjacentHTML('afterbegin', `<div class="modes" role="group" aria-label="Who voted view" style="margin-bottom:10px">${[['state', sel ?? 'State'], ['exit', 'National exit poll']].map(([k, l]) => `<button data-dv="${k}" aria-pressed="${demoView === k}">${esc(l)}</button>`).join('')}</div>`);
+  el.querySelectorAll('button[data-dv]').forEach(b => b.onclick = () => { demoView = b.dataset.dv; renderDemo(); });
+  const g = el.querySelector('#epgroup'); if (g) g.onchange = () => { epGroup = +g.value; renderDemo(); };
+}
+function exitPollHtml() {
+  const G = EP.groups[epGroup], dC = R_COLORS.calledD, rC = R_COLORS.calledR;
+  const q = ([title, ans]) => `<div style="margin-top:10px"><b>${esc(title)}</b>${ans.map(([l, share, d, r]) => `<div style="display:grid;grid-template-columns:minmax(90px,1.3fr) 38px 1fr 62px;gap:6px;align-items:center;font-size:13px;margin:2px 0">
+      <span>${esc(l)}</span><span class="sub" title="share of ${esc(G.title.toLowerCase())}">${share ?? '—'}${share == null ? '' : '%'}</span>
+      <div style="display:flex;height:12px;border-radius:3px;overflow:hidden;background:var(--none)" title="D ${d ?? '—'}% · R ${r ?? '—'}%"><div style="width:${d ?? 0}%;background:${dC}"></div><div style="flex:1"></div><div style="width:${r ?? 0}%;background:${rC}"></div></div>
+      <span style="white-space:nowrap">${tag('D')} ${d ?? '—'} ${tag('R')} ${r ?? '—'}</span></div>`).join('')}</div>`;
+  return `<h2 style="margin:0;font-size:18px">2026 national exit poll</h2>
+    <div class="sub">How voters said they voted for the U.S. House. Each row: share of the group · % Democrat vs % Republican.</div>
+    <label class="sub" style="display:block;margin-top:8px">Voters: <select id="epgroup" class="pill" style="color:inherit">${EP.groups.map((g, i) => `<option value="${i}"${i === epGroup ? ' selected' : ''}>${esc(g.title)}</option>`).join('')}</select></label>
+    <div style="max-height:70vh;overflow-y:auto;margin-top:4px">${G.q.slice(0, 10).map(q).join('')}
+      <details style="margin-top:10px"><summary><b>${G.q.length - 10} more questions</b> <span class="sub">(issues, approval, 2024 vote…)</span></summary>${G.q.slice(10).map(q).join('')}</details></div>
+    <p class="sub">A survey, not a count: NBC News and other news organizations polled voters in person on Election Day and by mail, phone and online for early and mail voters (source: SSRS). Every figure has a margin of error, larger for small groups. NBC's site shows the national poll only, no 2026 state polls. Last updated by NBC ${esc(new Date(EP.updated).toLocaleDateString())}.</p>`;
+}
+function renderDemoState() {
   const h = decodeURIComponent(hashYear ?? '');
   if (!EL[sel] && !SD[sel]) sel = SD[h] || EL[h] ? h : Object.keys(SD)[0]; // #demo/Louisiana opens that state
   const d = SD[sel], el = document.getElementById('detail'), t = g => g.reg ? g.voted / g.reg : 0;

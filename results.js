@@ -30,8 +30,19 @@ function general(r, state, office) {
     .sort((a, b) => b.votes - a.votes);
   const win = cands.find(c => c.won);
   cands.forEach(c => delete c.won);
-  return { id: r.raceId ?? `${state}~${office}~${r.district ?? r.name}`, state, office, district: office === 'H' ? r.district ?? 0 : null, name: (office === 'O' && r.raceName) || r.officeName || r.headlineText || r.name, // raceName says which city for mayors
+  const row = { id: r.raceId ?? `${state}~${office}~${r.district ?? r.name}`, state, office, district: office === 'H' ? r.district ?? 0 : null, name: (office === 'O' && r.raceName) || r.officeName || r.headlineText || r.name, // raceName says which city for mayors
     pctIn: r.percentIn ?? null, votes: +r.votes || 0, called: !!win, winner: win?.name ?? null, winnerParty: win?.party ?? null, cands: cands.slice(0, 4) };
+  Object.defineProperties(row, { // county rows go to county-results-data.js, not results-data.js
+    units: { value: units(r.mapData, cands) }, allCands: { value: cands.map(c => [c.name, c.party]) } });
+  return row;
+}
+// NBC's mapData: one entry per county (FIPS key), New England town (lowercase name) or Alaska House district (number).
+// Each unit becomes [name, % in, total votes, votes for each statewide candidate in `cands` order].
+function units(map, cands) {
+  const all = Object.keys(map ?? {}), keys = all.filter(k => !(/^\d{6,}$/.test(k) && all.includes(k.slice(0, 5)))); // Illinois: Chicago + Cook Suburbs repeat Cook County (17031)
+  if (!keys.length) return null;
+  return Object.fromEntries(keys.map(k => { const u = map[k], v = new Map((u.candidates ?? []).map(c => [c.name, +c.votes || 0]));
+    return [k, [u.raceName ?? k, u.percentIn ?? null, +u.totalVote || 0, ...cands.map(c => v.get(c.name) ?? 0)]]; }));
 }
 // Alaska: NBC adds a "... RCV" copy of a race (same raceId) for the ranked-choice count. Keep one row per id:
 // the RCV row once it has votes, else the first-round row.
@@ -70,6 +81,12 @@ async function main() {
   }
   const out = { updated: new Date().toISOString(), day: DAY, races, failed };
   fs.writeFileSync(path.join(__dirname, 'results-data.js'), 'window.RESULTS = ' + JSON.stringify(out) + ';\n');
+  // County results: c = every candidate's [name, party] in statewide order, u = units (see units()). Failed states keep last run's rows.
+  const cfile = path.join(__dirname, 'county-results-data.js'), cr = {};
+  if (failed.length) try { const prev = JSON.parse(fs.readFileSync(cfile, 'utf8').trim().replace(/;$/, '').slice('window.COUNTY_RESULTS = '.length));
+    for (const [id, x] of Object.entries(prev.races)) if (failed.includes(x.state)) cr[id] = x; } catch {}
+  for (const r of races) if (r.units) cr[r.id] = { state: r.state, c: r.allCands, u: r.units };
+  fs.writeFileSync(cfile, 'window.COUNTY_RESULTS = ' + JSON.stringify({ updated: out.updated, races: cr }) + ';\n');
   const n = o => races.filter(r => r.office === o), c = o => n(o).filter(r => r.called).length;
   console.log(`${races.length} races (${c('S')}/${n('S').length} Senate, ${c('G')}/${n('G').length} Governor, ${c('H')}/${n('H').length} House called)${failed.length ? '; failed: ' + failed.join(', ') : ''}`);
 }

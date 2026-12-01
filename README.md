@@ -49,6 +49,9 @@ The tracker requires neither a build step nor a server. `index.html` constitutes
 | --- | --- | --- |
 | `snapshot.js` | `history.js` (one forecast snapshot per day) | everything `data.js` loads |
 | `results.js` | `results-data.js` | NBC News results (Associated Press vote data) |
+| `results.js` | `county-results-data.js` | Same NBC pages: Senate and Governor results by county (by town in New England, by state House district in Alaska) |
+| `county-demo.js` (yearly, after `results.js`) | `county-demo-data.js` | Census Bureau American Community Survey 2020–2024: population, citizens 18+, race, age, education and income for each county, town or Alaska district |
+| `exitpoll.js` (once) | `exit-poll-data.js` | NBC News 2026 national exit poll (SSRS): U.S. House vote by group |
 | `measures-results.js` | `measures-results-data.js` | Wikipedia's 2026 ballot measures table, NBC News, and each measure's Wikipedia page |
 | `legislature-results.js` | `legislature-results-data.js` | Wikipedia, 2026 state legislative elections |
 | `state-demo.js` | `state-demo-data.js` | State election offices: North Carolina, Louisiana, Colorado; Washington, Pennsylvania and Delaware switch on when they post 2026 |

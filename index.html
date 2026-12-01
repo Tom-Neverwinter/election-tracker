@@ -273,13 +273,15 @@ let spikeBy = localStore('spikeBy') === 'pop' ? 'pop' : 'votes';
 function spikes(svg, items, maxH, w) {
   const g = svg.selectAll('g.spikes').data([0]).join('g').attr('class', 'spikes').style('pointer-events', 'none');
   if (!items) return g.selectAll('path').remove();
-  const h = d3.scaleLinear([0, d3.max(items, d => d.v) || 1], [0, maxH]);
+  // one scale for both modes, set by population: a place's votes spike is always shorter than its population spike
+  const h = d3.scaleLinear([0, d3.max(items, d => Math.max(d.pop ?? 0, d.votes ?? 0)) || 1], [0, maxH]);
+  items.forEach(d => d.v = spikeBy === 'pop' ? d.pop : d.votes);
   g.selectAll('path').data(items.filter(d => d.v > 0).sort((a, b) => a.y - b.y)) // southern spikes drawn last, in front
     .join(e => e.append('path').call(p => p.append('title')))
     .attr('d', d => `M${d.x - w / 2},${d.y}L${d.x},${d.y - h(d.v)}L${d.x + w / 2},${d.y}Z`).attr('fill', d => d.color).attr('fill-opacity', 0.85).attr('stroke', d => d.color).attr('stroke-width', 0.8)
     .select('title').text(d => d.title);
 }
-const spikeLegend = () => `<span>Spike height = <span class="modes" style="display:inline-flex;vertical-align:middle">${[['votes', 'votes cast'], ['pop', 'population']].map(([k, l]) => `<button data-sp="${k}" aria-pressed="${spikeBy === k}" style="padding:2px 8px">${l}</button>`).join('')}</span>; land is faded because acres don't vote</span>`;
+const spikeLegend = () => `<span>Spike height = <span class="modes" style="display:inline-flex;vertical-align:middle">${[['votes', 'votes cast'], ['pop', 'population']].map(([k, l]) => `<button data-sp="${k}" aria-pressed="${spikeBy === k}" style="padding:2px 8px">${l}</button>`).join('')}</span>, on one scale, so votes never look bigger than the people who live there. Land is faded because acres don't vote.</span>`;
 const wireSpikeToggle = () => document.querySelectorAll('button[data-sp]').forEach(b => b.onclick = () => { spikeBy = b.dataset.sp; localStore('spikeBy', spikeBy); render(); });
 const DOT_R = { cd: 8.5, ev: 7.5 }, dotNodes = {}; // equal dots nudged apart from their real centers (Dorling cartogram)
 function dotPoints(kind) { // cd: one per House district; ev: one per electoral vote = districts + 2 per state (+ DC's 3)
@@ -315,7 +317,7 @@ function renderResults() {
   if (rkind !== 'H' && geo) { // land doesn't vote: fade the states, and stand a spike on each one as tall as its votes (or people)
     d3.selectAll('path.st').attr('fill-opacity', 0.3); const path = d3.geoPath();
     spikes(d3.select('#map'), geo.filter(f => g.has(f.properties.name)).map(f => { const r = g.get(f.properties.name)[0], n = f.properties.name, [x, y] = path.centroid(f);
-      return { x, y, v: spikeBy === 'pop' ? POP[n]?.[0] : r.votes, color: rColor(r), title: `${rLabel(r)}: ${fmt(r.votes)} votes · ${fmt(POP[n]?.[0] ?? 0)} people${rLead(r) ? ` · ${rLead(r).name} ${rLead(r).pct}%` : ''}` }; }), 150, 9);
+      return { x, y, pop: POP[n]?.[0], votes: r.votes, color: rColor(r), title: `${rLabel(r)}: ${fmt(r.votes)} votes · ${fmt(POP[n]?.[0] ?? 0)} people${rLead(r) ? ` · ${rLead(r).name} ${rLead(r).pct}%` : ''}` }; }), 150, 9);
     document.getElementById('legend').insertAdjacentHTML('beforeend', spikeLegend()); wireSpikeToggle(); }
   if (rkind === 'H') { const by = new Map(rows.map(r => [`${r.state}|${r.district ?? 0}`, r])), at = d => by.get(`${d.state}|${d.district}`);
     districtDots('cd', d => at(d) ? rColor(at(d)) : 'var(--none)', d => { const r = at(d); return r ? `${rLabel(r)}: ${rLead(r) ? `${rLead(r).name} (${rParty(rLead(r).party)}) ${rLead(r).pct}%${r.called ? ' · called' : ''}` : 'no votes yet'} · ${Math.round(r.pctIn ?? 0)}% in` : `${d.state} ${d.district || 'at-large'}: no result`; }); }
@@ -389,7 +391,7 @@ async function drawCountyMap(cr, rows) {
     .select('title').text(f => { const d = by.get(f.id); if (!d) return 'No results for this county';
       return `${d.name}: ${cr.x.c.slice(0, 2).map((c, i) => `${c[0]} ${(i ? d.b : d.a)?.toFixed(1)}%`).join(' · ')} · ${fmt(d.votes)} votes${d.pop ? ` · pop. ${fmt(d.pop)}` : ''}`; });
   spikes(svg, fs.filter(f => by.has(f.id)).map(f => { const d = by.get(f.id), [x, y] = path.centroid(f);
-    return { x, y, v: spikeBy === 'pop' ? d.pop : d.votes, color: d3.color(cFill(cr, d)).darker(0.3).formatHex() }; }), 150, 5);
+    return { x, y, pop: d.pop, votes: d.votes, color: d3.color(cFill(cr, d)).darker(0.3).formatHex() }; }), 150, 5);
 }
 
 // ---- Results tab, Certification view: each state's deadline to make the Nov 3 results official (certification.js) ----

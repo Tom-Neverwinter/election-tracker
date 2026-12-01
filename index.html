@@ -27,6 +27,7 @@
   svg path.st:hover, svg path.st.sel { stroke:var(--ink); stroke-width:2; }
   svg path.st.detail { stroke:var(--ink); stroke-width:1.4; stroke-dasharray:3 2; } /* Who voted: states with turnout by group */
   #map.cd path.st { fill:transparent; stroke:var(--line); }
+  #map { overflow:visible; } /* tall spikes on northern states may rise past the top edge */
   svg g.cd circle { stroke:var(--bg); stroke-width:.6; cursor:pointer; }
   svg g.cd circle:hover, svg g.cd circle.sel { stroke:var(--ink); stroke-width:1.5; }
   .legend { display:flex; gap:2px; margin-top:8px; font-size:12px; color:var(--mute); flex-wrap:wrap; }
@@ -218,7 +219,7 @@ function render() {
   document.getElementById('rmodes').hidden = office !== 'results';
   document.getElementById('scrub').hidden = office !== 'timeline';
   if (office !== 'timeline') clearInterval(tPlay);
-  districtDots(null);
+  districtDots(null); spikes(d3.select('#map'), null); d3.selectAll('path.st').attr('fill-opacity', null);
   d3.selectAll('path.st').classed('detail', false); // only the Who voted tab outlines states
   renderFlow();
   if (office === 'early') return renderEarly();
@@ -266,6 +267,19 @@ const split = d3.interpolateRgb(R_COLORS.calledR, R_COLORS.calledD); // D share 
 const rColor = r => { const s = rSide(r); return s ? R_COLORS[(r.called ? 'called' : 'lead') + s] : 'var(--none)'; };
 const rLabel = r => r.office === 'O' ? `${r.state} ${r.name}` : r.district != null ? `${r.state} ${r.district || 'at-large'}` : r.state;
 const forecastFor = r => (D[RKIND[r.office][0]]?.races ?? []).find(f => f.state === r.state && (r.office !== 'H' || f.label.endsWith('-' + (r.district || 'AL')))); // ponytail: Senate specials share a state; the first forecast row wins
+// Spike map: a triangle on each place, height proportional (linear, so it isn't flattered) to its votes or population. items null clears.
+let spikeBy = localStore('spikeBy') === 'pop' ? 'pop' : 'votes';
+function spikes(svg, items, maxH, w) {
+  const g = svg.selectAll('g.spikes').data([0]).join('g').attr('class', 'spikes').style('pointer-events', 'none');
+  if (!items) return g.selectAll('path').remove();
+  const h = d3.scaleLinear([0, d3.max(items, d => d.v) || 1], [0, maxH]);
+  g.selectAll('path').data(items.filter(d => d.v > 0).sort((a, b) => a.y - b.y)) // southern spikes drawn last, in front
+    .join(e => e.append('path').call(p => p.append('title')))
+    .attr('d', d => `M${d.x - w / 2},${d.y}L${d.x},${d.y - h(d.v)}L${d.x + w / 2},${d.y}Z`).attr('fill', d => d.color).attr('fill-opacity', 0.85).attr('stroke', d => d.color).attr('stroke-width', 0.8)
+    .select('title').text(d => d.title);
+}
+const spikeLegend = () => `<span>Spike height = <span class="modes" style="display:inline-flex;vertical-align:middle">${[['votes', 'votes cast'], ['pop', 'population']].map(([k, l]) => `<button data-sp="${k}" aria-pressed="${spikeBy === k}" style="padding:2px 8px">${l}</button>`).join('')}</span>; land is faded because acres don't vote</span>`;
+const wireSpikeToggle = () => document.querySelectorAll('button[data-sp]').forEach(b => b.onclick = () => { spikeBy = b.dataset.sp; localStore('spikeBy', spikeBy); render(); });
 const DOT_R = { cd: 8.5, ev: 7.5 }, dotNodes = {}; // equal dots nudged apart from their real centers (Dorling cartogram)
 function dotPoints(kind) { // cd: one per House district; ev: one per electoral vote = districts + 2 per state (+ DC's 3)
   if (kind === 'cd') return CD;
@@ -297,6 +311,11 @@ function renderResults() {
       const n = s => rs.filter(r => rSide(r) === s).length; return n('D') + n('R') ? split(n('D') / (n('D') + n('R'))) : 'var(--none)'; }) // House: D share of seats called + led; not the forecast scale, whose middle is the yellow 'Tossup'
     .classed('sel', f => f.properties.name === sel)
     .select('title').text(f => (g.get(f.properties.name) ?? []).map(r => `${rLabel(r)}: ${rLead(r) ? `${rLead(r).name} (${rParty(rLead(r).party)}) ${rLead(r).pct}%${r.called ? ' · called' : ''}` : 'no votes yet'} · ${Math.round(r.pctIn ?? 0)}% in`).join('\n') || `${f.properties.name}: no race`);
+  if (rkind !== 'H' && geo) { // land doesn't vote: fade the states, and stand a spike on each one as tall as its votes (or people)
+    d3.selectAll('path.st').attr('fill-opacity', 0.3); const path = d3.geoPath();
+    spikes(d3.select('#map'), geo.filter(f => g.has(f.properties.name)).map(f => { const r = g.get(f.properties.name)[0], n = f.properties.name, [x, y] = path.centroid(f);
+      return { x, y, v: spikeBy === 'pop' ? POP[n]?.[0] : r.votes, color: rColor(r), title: `${rLabel(r)}: ${fmt(r.votes)} votes · ${fmt(POP[n]?.[0] ?? 0)} people${rLead(r) ? ` · ${rLead(r).name} ${rLead(r).pct}%` : ''}` }; }), 150, 9);
+    document.getElementById('legend').insertAdjacentHTML('beforeend', spikeLegend()); wireSpikeToggle(); }
   if (rkind === 'H') { const by = new Map(rows.map(r => [`${r.state}|${r.district ?? 0}`, r])), at = d => by.get(`${d.state}|${d.district}`);
     districtDots('cd', d => at(d) ? rColor(at(d)) : 'var(--none)', d => { const r = at(d); return r ? `${rLabel(r)}: ${rLead(r) ? `${rLead(r).name} (${rParty(rLead(r).party)}) ${rLead(r).pct}%${r.called ? ' · called' : ''}` : 'no votes yet'} · ${Math.round(r.pctIn ?? 0)}% in` : `${d.state} ${d.district || 'at-large'}: no result`; }); }
   const k = s => rows.filter(r => r.called && rParty(r.winnerParty) === s).length, l = s => rows.filter(r => !r.called && rSide(r) === s).length;
@@ -354,8 +373,8 @@ function countyResults(cr) {
 }
 function countyMap({ r, x }) {
   const unit = unitOf(x);
-  return `<div style="margin-top:12px"><b>By ${unit}</b> <span class="sub">${RKIND[r.office][1]} · color = who leads, deeper = bigger lead</span>
-    ${unit === 'county' ? '<svg id="cmap" viewBox="0 0 400 260" style="width:100%;height:auto;margin-top:6px"></svg>' : `<div class="sub">NBC reports ${esc(r.state)} by ${unit} and publishes no ${unit} map; the ${unit}s are in the table below.</div>`}</div>`;
+  return `<div style="margin-top:12px"><b>By ${unit}</b> <span class="sub">${RKIND[r.office][1]} · color = who leads, deeper = bigger lead · spike height = ${spikeBy === 'pop' ? 'population' : 'votes cast'}</span>
+    ${unit === 'county' ? '<svg id="cmap" viewBox="0 -150 400 410" style="width:100%;height:auto;margin-top:6px"></svg>' : `<div class="sub">NBC reports ${esc(r.state)} by ${unit} and publishes no ${unit} map; the ${unit}s are in the table below.</div>`}</div>`;
 }
 let countiesGeo; // us-atlas counties, fetched the first time a state's counties are opened
 async function drawCountyMap(cr, rows) {
@@ -365,9 +384,11 @@ async function drawCountyMap(cr, rows) {
   const svg = d3.select('#cmap'); if (svg.empty() || !fs.length) return; // the user moved on while the map loaded
   const path = d3.geoPath(d3.geoIdentity().fitSize([400, 260], { type: 'FeatureCollection', features: fs }));
   svg.selectAll('path').data(fs).join(e => e.append('path').call(p => p.append('title')))
-    .attr('d', path).attr('fill', f => by.has(f.id) ? cFill(cr, by.get(f.id)) : 'var(--none)').attr('stroke', 'var(--card)').attr('stroke-width', 0.5)
+    .attr('d', path).attr('fill', f => by.has(f.id) ? cFill(cr, by.get(f.id)) : 'var(--none)').attr('fill-opacity', 0.3).attr('stroke', 'var(--card)').attr('stroke-width', 0.5)
     .select('title').text(f => { const d = by.get(f.id); if (!d) return 'No results for this county';
       return `${d.name}: ${cr.x.c.slice(0, 2).map((c, i) => `${c[0]} ${(i ? d.b : d.a)?.toFixed(1)}%`).join(' · ')} · ${fmt(d.votes)} votes${d.pop ? ` · pop. ${fmt(d.pop)}` : ''}`; });
+  spikes(svg, fs.filter(f => by.has(f.id)).map(f => { const d = by.get(f.id), [x, y] = path.centroid(f);
+    return { x, y, v: spikeBy === 'pop' ? d.pop : d.votes, color: d3.color(cFill(cr, d)).darker(0.3).formatHex() }; }), 150, 5);
 }
 
 // ---- Results tab, Certification view: each state's deadline to make the Nov 3 results official (certification.js) ----

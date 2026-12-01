@@ -27,7 +27,7 @@ const badges = {
   senate: chamber('S', 'Senate', 51),
   house: chamber('H', 'House', 218),
   governors: chamber('G', 'governors', 26),
-  votes: { label: 'votes counted', message: `${(votesCounted() / 1e6).toFixed(1)}M`, color: '2f9e44' },
+  votes: { label: 'votes counted', message: votesCounted().toLocaleString('en-US'), color: '2f9e44' },
   measures: { label: 'ballot measures', message: `${decided} of ${M.length} decided`, color: decided === M.length ? '2f9e44' : 'e6bb5c' },
   certified: { label: 'states certified', message: `${certified} of ${C.length}${official ? ` · ${official} official` : ''}`, color: certified === C.length ? '2f9e44' : 'e6bb5c' },
   whovoted: { label: 'who voted', message: `${Object.keys(window.STATE_DEMO ?? {}).length} states with demographics`, color: '2f9e44' },

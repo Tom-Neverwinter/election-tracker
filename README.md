@@ -15,13 +15,13 @@
 [![States certified](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FTom-Neverwinter%2Felection-tracker%2Fmain%2Fbadges%2Fcertified.json)](https://tom-neverwinter.github.io/election-tracker/#results)
 [![Who voted](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FTom-Neverwinter%2Felection-tracker%2Fmain%2Fbadges%2Fwhovoted.json)](https://tom-neverwinter.github.io/election-tracker/#demo)
 
-A single-page tracker for US elections: the 2026 midterms as they were forecast, voted and counted, plus election history back to 1789.
+The Election Tracker is a public record of elections in the United States. It documents the 2026 midterm elections as they were forecast, cast and counted, and preserves the electoral history of the Republic from 1789 to the present.
 
-**Live site: <https://tom-neverwinter.github.io/election-tracker/>**
+**The tracker is published at <https://tom-neverwinter.github.io/election-tracker/>.**
 
-Every badge above is live. The first row is site reachability, the GitHub Pages deployment and repository activity as reported by GitHub; "Data updated" is the time of the last commit, normally the hourly data capture. The second row is the election itself: seats called (including seats not on the 2026 ballot), votes counted, measures decided, states certified and North Carolina counties that have posted who voted. `badges.js` rewrites those numbers in `badges/` every hour, and shields.io may cache them for a few minutes.
+Each badge above reflects current conditions. The first row reports the availability of the site, the status of its GitHub Pages deployment and the activity of this repository, as recorded by GitHub. "Data updated" gives the time of the most recent commit, which is ordinarily the hourly data capture. The second row reports on the election itself: seats called (including seats not contested in 2026), votes counted, measures decided, states certified, and the states whose 2026 who-voted files have been posted. `badges.js` revises these figures in `badges/` each hour; shields.io may cache them for several minutes.
 
-## What's on the page
+## Contents of the tracker
 
 | Tab | What it shows |
 | --- | --- |
@@ -36,14 +36,14 @@ Every badge above is live. The first row is site reachability, the GitHub Pages 
 | States | Party control of each state government and trifectas, 1776 to today |
 | History | Turnout by state for any two elections from 1980 to 2024, and national turnout since 1789 |
 
-Links are shareable: the address tracks the open tab and year, for example `#president/1860`. Add `?day=YYYY-MM-DD` to open a saved daily snapshot of the forecasts.
+Every view may be cited by its address, which records the open tab and year, for example `#president/1860`. Appending `?day=YYYY-MM-DD` opens the forecasts as they were preserved on that date.
 
-## How it works
+## Method of operation
 
-There is no build step and no server. `index.html` is the whole app; it loads D3 and the data files below as plain scripts, so it runs from GitHub Pages or straight from disk.
+The tracker requires neither a build step nor a server. `index.html` constitutes the entire application. It loads D3 and the data files listed below as plain scripts, and may therefore be served from GitHub Pages or opened directly from disk.
 
-- **Live on open.** `data.js` fetches forecast ratings from Wikipedia, odds from Polymarket and the early-vote feed in the visitor's browser. If that fails, the page falls back to the newest saved snapshot.
-- **Captured on a schedule.** Results can't be fetched from the browser, so Node scripts write them into data files that are committed to this repo. `hourly.js` runs all of them, saves a capture to `hourly/`, and pushes.
+- **Retrieved upon opening.** `data.js` obtains forecast ratings from Wikipedia, odds from Polymarket and the early-vote feed directly within the visitor's browser. Should any retrieval fail, the page relies upon the most recent preserved snapshot.
+- **Recorded on a fixed schedule.** Because results cannot be retrieved from the browser, Node scripts record them in data files committed to this repository. `hourly.js` executes each of these scripts, preserves a capture in `hourly/`, and publishes the changes.
 
 | Script | Writes | Source |
 | --- | --- | --- |
@@ -60,13 +60,13 @@ There is no build step and no server. `index.html` is the whole app; it loads D3
 | `hourly-index.js` | `hourly/index.js` (compact summary of every capture) | `hourly/*.json` |
 | `hourly.js` | runs all of the above, then commits and pushes | |
 
-Static data lives in `past/` (president, Senate, House, governor, turnout, state control, ballot measures), `measures.js` and `certification.js`.
+Permanent records are kept in `past/` (president, Senate, House, governor, turnout, state control, ballot measures), `measures.js` and `certification.js`.
 
-## Run it yourself
+## Operating the tracker locally
 
-Open `index.html` in a browser. Nothing to install.
+Open `index.html` in any web browser. No installation is required.
 
-To refresh the captured data you need Node 18 or newer (the scripts use the built-in `fetch`; there are no dependencies):
+Refreshing the recorded data requires Node 18 or later. The scripts rely on the built-in `fetch` and carry no dependencies.
 
 ```sh
 node snapshot.js   # save today's forecasts
@@ -74,13 +74,13 @@ node results.js    # pull current results
 node hourly.js     # run everything, save an hourly capture, commit and push
 ```
 
-## Hand-maintained data
+## Records maintained by hand
 
-A few things have no reliable feed and are edited by hand:
+Certain records have no dependable feed and are therefore maintained by hand:
 
-- **Early-vote corrections** in `data.js`, for states where the feed lags official or news-reported totals. Each carries its source and shows on the page as hand-entered.
-- **Certified dates** in `certification.js`. The page shows each state's legal deadline; a state is marked "Certified" only when its `certified` date is filled in.
-- **Ballot-measure summaries** in `measures.js`, written for this site.
+- **Early-vote corrections** in `data.js`, for states in which the feed trails official or reported totals. Each correction cites its source and is identified on the page as hand-entered.
+- **Certification dates** in `certification.js`. The page states each state's legal deadline. A state is designated "Certified" only once its `certified` date has been recorded.
+- **Ballot-measure summaries** in `measures.js`, composed for this tracker.
 
 ## Sources
 
@@ -93,6 +93,6 @@ A few things have no reliable feed and are edited by hand:
 - Certification deadlines: [USAFacts](https://usafacts.org/articles/the-viz-lab/election-certification/), compiled from NCSL and state election offices
 - Population and eligible voters: US Census Bureau
 
-## Caveats
+## Limitations
 
-This is a personal project, not an official source. Race calls are media projections until a state certifies. The "consensus" rating is a simple average of published ratings and market odds, not a model. Market odds for 2028 are thinly traded.
+This is a private undertaking and not an official source of election results. Race calls remain media projections until the state concerned certifies its results. The "consensus" rating is a simple average of published ratings and market odds, not a statistical model. Market odds for 2028 rest on thin trading and should be read accordingly.

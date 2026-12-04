@@ -399,7 +399,7 @@ const CERT = window.CERT ?? {};
 const CERT_KEYS = { done: ['Certified', '#2f9e44'], official: ['Official results posted', '#5fbf74'], past: ['Deadline passed', '#8fd19e'], due: ['Deadline ahead', '#e6bb5c'], none: ['No fixed deadline', 'var(--none)'] };
 const dShort = iso => iso ? new Date(iso + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' }) : '—';
 function certStatus(c) { // ponytail: no public feed of completed certifications, so "Certified" only comes from a hand-entered certified date; otherwise it's the calendar
-  if (c.certified) return { key: 'done', label: 'Certified ' + dShort(c.certified) };
+  if (c.certified) return { key: 'done', label: c.certified === true ? 'Certified' : 'Certified ' + dShort(c.certified) }; // true = state says certified but gives no date
   if (c.official) return { key: 'official', label: 'Official results posted' }; // state labels results official, but no certification announced
   if (!c.state) return { key: 'none', label: 'No fixed deadline' };
   const left = Math.floor((new Date(c.state + 'T23:59:59') - Date.now()) / 864e5);
